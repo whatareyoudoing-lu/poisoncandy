@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Poison Candy</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Tone.js for background music -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        /* Custom Tailwind Configuration and Base Styles */
+        :root {
+            --color-dark-purple: #2c1a4b;
+            --color-neon-pink: #ff69b4;
+            --color-lime-green: #a7f3d0;
+            --color-card-back-semi: rgba(76, 29, 149, 0.7); /* Semi-transparent dark purple */
+            --color-text-light: #f3e8ff;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--color-dark-purple);
+            background-image: radial-gradient(circle at center, #3d1e6d 0%, var(--color-dark-purple) 100%);
+            min-height: 100vh;
+            color: var(--color-text-light);
+            padding: 20px;
+        }
+
+        /* Base Container & Page Transitions */
+        .page-container {
+            width: 100%;
+            max-width: 960px;
+            min-height: 700px;
+            background-color: rgba(30, 27, 75, 0.5); 
+            border-radius: 20px;
+            box-shadow: 0 10px 60px rgba(0, 0, 0, 0.6), 0 0 100px rgba(255, 105, 180, 0.1);
+            backdrop-filter: blur(8px);
+        }
+
+        .page-content {
+            padding: 40px 30px;
+            text-align: center;
+        }
+
+        .hidden-page {
+            display: none;
+        }
+
+        /* --- Cover Page Styling (Animated) --- */
+        #cover-page h1 {
+            font-size: 4rem;
+            color: var(--color-neon-pink);
+            text-shadow: 0 0 20px rgba(255, 105, 180, 0.8);
+            animation: glitch 1.5s infinite alternate;
+        }
+
+        @keyframes glitch {
+            0% { transform: translate(1px, 1px) scale(1.05); }
+            50% { transform: translate(-1px, -1px) scale(1); }
+            100% { transform: translate(1px, -1px) scale(1.05); }
+        }
+
+        /* Simple Candy Icon SVG */
+        .candy-swirl {
+            width: 120px;
+            height: 120px;
+            fill: none;
+            stroke: var(--color-lime-green);
+            stroke-width: 3;
+            filter: drop-shadow(0 0 10px var(--color-lime-green));
+            animation: spin 15s linear infinite;
+        }
+
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        
+        /* --- Button Styling (Global Semi-transparent Rounded) --- */
+        .nav-button {
+            /* Global Button Style: Rounded-xl, Bordered, Semi-transparent background */
+            background-color: rgba(255, 255, 255, 0.1); 
+            border-width: 4px; /* Set border width for "3px larger frame" effect */
+            padding: 1rem 2rem; /* Ensure generous padding around text */
+            @apply text-lg font-semibold rounded-xl transition duration-300 shadow-xl;
+        }
+        /* Override for the small, round mute button */
+        #mute-button {
+            padding: 0.75rem !important; /* Adjust padding for circle */
+            @apply rounded-full;
+        }
+
+        /* --- Card Styling (4x4 Grid) --- */
+        .game-grid {
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            perspective: 1000px;
+        }
+
+        .card {
+            height: 130px;
+            position: relative;
+            cursor: pointer;
+            border-radius: 10px;
+            box-shadow: 0 0 15px rgba(255, 105, 180, 0.4);
+            transition: box-shadow 0.3s;
+        }
+        .card:hover:not(.flipped) {
+            box-shadow: 0 0 25px rgba(255, 105, 180, 0.8);
+        }
+
+        .card-inner {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            transition: transform 0.6s;
+            transform-style: preserve-3d;
+        }
+
+        .card.flipped .card-inner {
+            transform: rotateY(180deg);
+        }
+
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            border-radius: 10px;
+            padding: 5px;
+            font-weight: 700;
+            text-align: center;
+        }
+
+        /* Updated Card Back: Semi-transparent solid color (No patterns) */
+        .card-back {
+            background-color: var(--color-card-back-semi);
+            color: transparent; 
+            border: 4px solid var(--color-lime-green);
+        }
+        
+        /* Side showing Hanzi/Pinyin (initial face after flip) */
+        .card-front-back { 
+            background-color: var(--color-text-light);
+            color: var(--color-dark-purple);
+            border: 4px solid #7c3aed; /* Violet border */
+        }
+        
+        /* Side showing English (the content revealed) */
+        .card-front { 
+            background-color: var(--color-text-light);
+            color: var(--color-dark-purple);
+            transform: rotateY(180deg);
+            border: 4px solid #7c3aed; /* Violet border */
+        }
+
+        /* --- Flipped/Selected Card State (Turns Red) --- */
+        .card.flipped .card-front-back {
+            background-color: #fce7f3; /* Very light pink tint */
+            border-color: #ef4444; /* Red border */
+        }
+
+
+        .pinyin {
+            font-size: 0.85rem;
+            color: #6b7280;
+            margin-top: 5px;
+        }
+
+        .chinese-word {
+            font-size: 1.6rem;
+            line-height: 1;
+        }
+
+        .english-word {
+            font-size: 1.35rem;
+            padding: 0 5px;
+        }
+        
+        /* Poison Effect */
+        .card.poisoned {
+            animation: shake 0.5s;
+            background-color: #ef4444; /* Red glow */
+            box-shadow: 0 0 20px #ef4444;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-5px); }
+            40%, 80% { transform: translateX(5px); }
+        }
+
+        /* Setup Item Styling (Now uses the card style) */
+        .setup-item {
+            background-color: rgba(76, 29, 149, 0.7); 
+            border: 4px solid var(--color-lime-green);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            transition: background-color 0.3s;
+        }
+        .setup-item:hover {
+            background-color: rgba(76, 29, 149, 0.9);
+        }
+
+        .setup-item.selected {
+            background-color: #440000;
+            border-color: #ef4444;
+            pointer-events: none;
+            opacity: 0; /* Hidden after selection */
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-8">
+
+<div class="page-container mx-auto">
+    <!-- --- Home Page --- -->
+    <div id="cover-page" class="page-content">
+        <div class="flex justify-end p-4">
+            <button id="mute-button" onclick="toggleMute()" class="nav-button border-lime-green text-xl text-lime-green hover:text-white transition duration-200 p-3 border-4">
+                🔇 Audio Muted
+            </button>
+        </div>
+
+        <h1 class="pt-4 mb-10">Poison Candy</h1>
+        
+        <div class="flex justify-center my-10">
+            <!-- Animated Candy SVG -->
+            <svg class="candy-swirl" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="50" cy="50" r="45" />
+                <path d="M 50 5 L 80 50 L 50 95 L 20 50 Z" />
+                <path d="M 50 15 L 65 50 L 50 85 L 35 50 Z" />
+            </svg>
+        </div>
+
+        <!-- Navigation Bar -->
+        <nav class="flex flex-col sm:flex-row justify-center space-y-4 sm:space-y-0 sm:space-x-4 mt-16">
+            <button onclick="showPage('rules-page')" class="nav-button border-lime-green text-lime-green hover:bg-lime-green hover:text-dark-purple">
+                1 RULES
+            </button>
+            <button onclick="renderSetupPage();" class="nav-button border-yellow-400 text-yellow-400 hover:bg-yellow-400 hover:text-dark-purple">
+                2 DESIGN POISON
+            </button>
+            <button onclick="initializeGame(); showPage('game-page');" class="nav-button bg-neon-pink text-dark-purple hover:bg-pink-400 font-bold !bg-opacity-50 hover:!bg-opacity-70">
+                3 START GAME
+            </button>
+            <button onclick="renderVocabEditor();" class="nav-button border-gray-400 text-gray-400 hover:bg-gray-400 hover:text-dark-purple">
+                4 UPDATE VOCAB
+            </button>
+        </nav>
+    </div>
+
+    <!-- --- 1. Rules Page --- -->
+    <div id="rules-page" class="hidden-page page-content">
+        <h2 class="text-3xl text-lime-green mb-8">🍬 Poison Candy – Game Rules</h2>
+        <div class="text-left max-w-xl mx-auto space-y-4 text-gray-200">
+            <h3 class="text-xl text-neon-pink font-semibold"> (1) Choose a secret “poison word.” </h3>
+            <p class="ml-4">
+                Each player secretly selects one poison word from the vocabulary list.
+                <em class="font-extrabold italic text-lime-green">Do not tell anyone!</em>
+            </p>
+            
+            <h3 class="text-xl text-neon-pink font-semibold"> (2) Decide who goes first. </h3>
+            <p class="ml-4">
+                Play Rock–Paper–Scissors. The winner starts the game.
+            </p>
+
+            <h3 class="text-xl text-neon-pink font-semibold"> (3) Take turns saying the words. </h3>
+            <p class="ml-4">
+                Take turns saying the words on the list, one by one, in any order you like.
+                <ul class="list-disc list-inside ml-4 mt-2">
+                    <li><span class="font-bold text-lime-green">Safe word:</span> Continue the game. If the word is not a poison word, the next player continues.</li>
+                    <li><span class="font-bold text-red-400">Poison word:</span> Game over!</li>
+                </ul>
+            </p>
+            
+            <h3 class="text-xl text-neon-pink font-semibold"> (4) Determine the winner. </h3>
+            <p class="ml-4">
+                If a player reads the opponent’s poison word, that player loses and the opponent wins. If both players secretly chose the same poison word, then both players lose.
+            </p>
+        </div>
+        <button onclick="showPage('cover-page')" class="nav-button mt-10 bg-gray-600 text-white hover:bg-gray-500 transition duration-200">
+            Return to Home
+        </button>
+    </div>
+
+    <!-- --- 2. Setup Page --- -->
+    <div id="setup-page" class="hidden-page page-content">
+        <h2 class="text-3xl text-yellow-400 mb-8">🧪 Design Poison 😈</h2>
+        <p class="text-gray-300 max-w-lg mx-auto mb-6">
+            Secretly select <span class="text-neon-pink font-bold">two</span> words below to be the "Poison Candy."
+        </p>
+        <!-- Updated to use the 4x4 card grid -->
+        <div id="setup-list" class="game-grid grid mx-auto max-w-4xl">
+            <!-- Cards will be injected here -->
+        </div>
+        
+        <div class="flex justify-center mt-10 space-x-4">
+            <button id="clear-poison-btn" onclick="clearPoisonSelection()" class="nav-button border-red-400 text-red-400 hover:bg-red-400 hover:text-dark-purple">
+                CLEAR ALL POISONS
+            </button>
+            <button id="start-game-from-setup" onclick="initializeGame(); showPage('game-page');" class="nav-button bg-neon-pink text-dark-purple hover:bg-pink-400 font-bold !bg-opacity-50 hover:!bg-opacity-70 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                3 START GAME
+            </button>
+            <button onclick="showPage('cover-page')" class="nav-button bg-gray-600 text-white hover:bg-gray-500 transition duration-200">
+                Return to Home
+            </button>
+        </div>
+    </div>
+
+    <!-- --- 3. Game Page (4x4 Grid) --- -->
+    <div id="game-page" class="hidden-page page-content">
+        <h2 class="text-3xl text-neon-pink mb-8">Flip the Toxic Tiles</h2>
+        <div id="game-board-grid" class="game-grid grid mx-auto max-w-4xl">
+            <!-- Cards are injected here by JavaScript -->
+        </div>
+        <div class="flex justify-center mt-8 space-x-4">
+            <button onclick="initializeGame()" class="nav-button bg-red-600 text-white hover:bg-red-500 transition duration-300">
+                Reset Grid
+            </button>
+            <button onclick="showPage('cover-page')" class="nav-button bg-gray-600 text-white hover:bg-gray-500 transition duration-300">
+                Return to Home
+            </button>
+        </div>
+    </div>
+    
+    <!-- --- 4. Update Vocab Page --- -->
+    <div id="update-vocab-page" class="hidden-page page-content">
+        <h2 class="text-3xl text-gray-400 mb-8">📝 Update Vocabulary List</h2>
+        <p class="text-gray-300 max-w-4xl mx-auto mb-6">
+            Edit the Chinese, Pinyin, and English columns below to update the words used in the "Design Poison" and "Start Game" sections. (Must keep exactly 16 words.)
+        </p>
+
+        <div class="max-w-4xl mx-auto bg-purple-900 p-4 rounded-lg shadow-inner text-sm">
+            <div class="grid grid-cols-3 gap-2 font-bold text-lime-green border-b pb-2 mb-2">
+                <div>Chinese (Hanzi)</div>
+                <div>Pinyin</div>
+                <div>English Meaning</div>
+            </div>
+            <div id="vocab-editor-list" class="space-y-2">
+                <!-- Editable rows are injected here -->
+            </div>
+            <button onclick="saveVocabChanges()" class="nav-button mt-6 p-2 px-6 bg-lime-green text-dark-purple hover:bg-lime-400 transition duration-200">
+                Save Changes & Apply
+            </button>
+        </div>
+
+        <button onclick="showPage('cover-page')" class="nav-button mt-10 bg-gray-600 text-white hover:bg-gray-500 transition duration-200">
+            Return to Home
+        </button>
+    </div>
+</div>
+
+<!-- Custom Message Box for Alerts (No window.alert) -->
+<div id="message-box" class="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 p-6 bg-purple-900 border-4 border-lime-green rounded-xl shadow-2xl transition-all duration-300 invisible opacity-0">
+    <div id="message-content" class="text-xl font-bold mb-4 text-lime-green"></div>
+    <button onclick="hideMessage()" class="p-2 px-6 bg-neon-pink text-dark-purple rounded-lg font-bold hover:bg-pink-400">Dismiss</button>
+</div>
+
+
+<script>
+    // --- Master Vocabulary Data ---
+    let masterVocab = [
+        { id: 1, zh: "第一", pinyin: "dì yī", en: "first" },
+        { id: 2, zh: "四", pinyin: "sì", en: "four" },
+        { id: 3, zh: "六", pinyin: "liù", en: "six" },
+        { id: 4, zh: "名字", pinyin: "míng zi", en: "name" },
+        { id: 5, zh: "国", pinyin: "guó", en: "country" },
+        { id: 6, zh: "星期", pinyin: "xīng qī", en: "week" },
+        { id: 7, zh: "第一名", pinyin: "dì yī míng", en: "first place" },
+        { id: 8, zh: "第一天", pinyin: "dì yī tiān", en: "first day" },
+        { id: 9, zh: "哪国人", pinyin: "nǎ guó rén", en: "which country person" },
+        { id: 10, zh: "同学", pinyin: "tóng xué", en: "classmate" },
+        { id: 11, zh: "这", pinyin: "zhè", en: "this" },
+        { id: 12, zh: "是", pinyin: "shì", en: "is/are/am" },
+        { id: 13, "zh": "五", pinyin: "wǔ", en: "five" },
+        { id: 14, zh: "九", pinyin: "jiǔ", en: "nine" },
+        { id: 15, zh: "什么", pinyin: "shén me", en: "what" },
+        { id: 16, zh: "我们", pinyin: "wǒ men", en: "we/us" }
+    ];
+
+    // --- Game State Variables ---
+    let poisonWordIds = []; // Array to store up to two poison word IDs
+    const gameBoard = document.getElementById('game-board-grid');
+    const pages = {
+        'cover-page': document.getElementById('cover-page'),
+        'rules-page': document.getElementById('rules-page'),
+        'setup-page': document.getElementById('setup-page'),
+        'game-page': document.getElementById('game-page'),
+        'update-vocab-page': document.getElementById('update-vocab-page')
+    };
+    
+    // --- Audio Configuration (Tone.js) ---
+    let synth, loop;
+    let failSound; // Sound effect for poison hit
+    let isMuted = true;
+
+    function createAmbientMusic() {
+        if (synth) return;
+
+        synth = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: "triangle" },
+            envelope: { attack: 2, decay: 0.5, sustain: 0.5, release: 5 }
+        }).toDestination();
+
+        const reverb = new Tone.Reverb({ decay: 5, wet: 0.5 }).toDestination();
+        const delay = new Tone.FeedbackDelay({ delayTime: "4n", feedback: 0.2, wet: 0.4 }).connect(reverb);
+        synth.connect(delay);
+        
+        // New fail sound (short noise burst)
+        failSound = new Tone.NoiseSynth({
+            noise: { type: 'pink' },
+            envelope: { attack: 0.005, decay: 0.1, sustain: 0, release: 0.1 }
+        }).toDestination();
+        failSound.volume.value = -6; // Louder than ambient music
+
+        const notes = ["C3", "G3", "Eb3", "Bb3"];
+        let noteIndex = 0;
+
+        loop = new Tone.Loop(time => {
+            const chord = notes[noteIndex % notes.length];
+            synth.triggerAttackRelease([chord, Tone.Midi(chord).transpose(4), Tone.Midi(chord).transpose(7)], "8n", time);
+            noteIndex++;
+        }, "2m").start(0);
+
+        Tone.Destination.volume.value = -12; 
+        Tone.Destination.mute = true; 
+    }
+
+    async function toggleMute() {
+        if (Tone.Transport.state !== 'started') {
+            await Tone.start();
+            Tone.Transport.start();
+        }
+
+        isMuted = !isMuted;
+        Tone.Destination.mute = isMuted;
+
+        const button = document.getElementById('mute-button');
+        if (isMuted) {
+            button.innerHTML = '🔇 Audio Muted';
+            button.classList.replace('text-neon-pink', 'text-lime-green');
+            button.classList.replace('border-neon-pink', 'border-lime-green');
+        } else {
+            button.innerHTML = '🔊 Playing Music';
+            button.classList.replace('text-lime-green', 'text-neon-pink');
+            button.classList.replace('border-lime-green', 'border-neon-pink');
+        }
+    }
+
+    // --- Utility Functions ---
+
+    function shuffle(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [array[i], array[j]] = [array[j], array[i]];
+        }
+        return array;
+    }
+
+    function showMessage(text, isPoison = false) {
+        const msgBox = document.getElementById('message-box');
+        document.getElementById('message-content').innerText = text;
+        
+        // Apply visual poison effect to the message box
+        if (isPoison) {
+            msgBox.classList.add('bg-red-900', 'border-red-400', 'animate-pulse');
+            document.getElementById('message-content').classList.add('text-red-300');
+        } else {
+            msgBox.classList.remove('bg-red-900', 'border-red-400', 'animate-pulse');
+            document.getElementById('message-content').classList.remove('text-red-300');
+        }
+
+        msgBox.classList.remove('invisible', 'opacity-0');
+        msgBox.classList.add('visible', 'opacity-100');
+    }
+
+    function hideMessage() {
+        const msgBox = document.getElementById('message-box');
+        msgBox.classList.remove('visible', 'opacity-100', 'bg-red-900', 'border-red-400', 'animate-pulse');
+        msgBox.classList.add('invisible', 'opacity-0');
+        document.getElementById('message-content').classList.remove('text-red-300');
+    }
+
+    function showPage(pageId) {
+        Object.values(pages).forEach(page => {
+            page.classList.add('hidden-page');
+        });
+        document.getElementById(pageId).classList.remove('hidden-page');
+    }
+
+    // --- Page 4: Vocabulary Editor Logic ---
+
+    function renderVocabEditor() {
+        const editorList = document.getElementById('vocab-editor-list');
+        editorList.innerHTML = '';
+        
+        masterVocab.forEach(word => {
+            const row = document.createElement('div');
+            row.classList.add('grid', 'grid-cols-3', 'gap-2', 'mb-2');
+            row.innerHTML = `
+                <input type="text" data-id="${word.id}" data-field="zh" value="${word.zh}" class="p-1 rounded bg-purple-800 text-white focus:outline-none focus:ring-2 focus:ring-lime-green">
+                <input type="text" data-id="${word.id}" data-field="pinyin" value="${word.pinyin}" class="p-1 rounded bg-purple-800 text-white focus:outline-none focus:ring-2 focus:ring-lime-green">
+                <input type="text" data-id="${word.id}" data-field="en" value="${word.en}" class="p-1 rounded bg-purple-800 text-white focus:outline-none focus:ring-2 focus:ring-lime-green">
+            `;
+            editorList.appendChild(row);
+        });
+        showPage('update-vocab-page');
+    }
+
+    function saveVocabChanges() {
+        const inputs = document.querySelectorAll('#vocab-editor-list input');
+        const newVocabMap = {};
+
+        inputs.forEach(input => {
+            const id = parseInt(input.dataset.id);
+            const field = input.dataset.field;
+            if (!newVocabMap[id]) {
+                newVocabMap[id] = { id: id };
+            }
+            newVocabMap[id][field] = input.value.trim();
+        });
+
+        // Convert map back to array and ensure only 16 words are saved
+        const newVocabArray = Object.values(newVocabMap);
+        if (newVocabArray.length !== 16) {
+            showMessage(`Error: Vocabulary must contain exactly 16 words. Found ${newVocabArray.length}.`, true);
+            return;
+        }
+
+        masterVocab = newVocabArray;
+        // Reset poison selection after changing vocab
+        poisonWordIds = []; 
+        showMessage("Vocabulary updated successfully for the next game!", false);
+    }
+    
+    // --- Page 2: Design Poison Logic (Updated for 4x4 and Clear button) ---
+
+    function renderSetupPage() {
+        const setupList = document.getElementById('setup-list');
+        setupList.innerHTML = '';
+        const startGameBtn = document.getElementById('start-game-from-setup');
+        
+        masterVocab.forEach(word => {
+            const item = document.createElement('div');
+            item.classList.add('card', 'setup-item', 'transition', 'duration-300', 'p-2'); // Use card class for dimensions
+            item.dataset.id = word.id;
+            
+            // Item styling for permanent visibility
+            item.style.pointerEvents = 'auto'; // Ensure clickable
+            
+            item.innerHTML = `
+                <div class="text-lg font-bold">${word.zh}</div>
+                <div class="text-xs text-gray-400">${word.pinyin}</div>
+                <div class="text-sm">${word.en}</div>
+            `;
+            
+            item.addEventListener('click', selectPoisonWord);
+
+            // Check if word is already selected (poisoned) and hide it
+            if (poisonWordIds.includes(word.id)) {
+                // Display the confirmed selection text before hiding
+                item.innerHTML = `<div class="text-3xl">😈</div><div class="text-xs">POISONED</div>`;
+                item.style.backgroundColor = '#440000'; // Dark red background for hidden poison
+                item.style.pointerEvents = 'none'; // Make it unclickable
+                item.style.opacity = 0; // Hide it
+            }
+
+            setupList.appendChild(item);
+        });
+        
+        // Update button state based on selection count
+        if (poisonWordIds.length === 2) {
+            startGameBtn.disabled = false;
+            startGameBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+        } else {
+            startGameBtn.disabled = true;
+            startGameBtn.classList.add('opacity-50', 'cursor-not-allowed');
+        }
+        
+        showPage('setup-page');
+    }
+
+    function selectPoisonWord(event) {
+        const item = this;
+        const selectedId = parseInt(item.dataset.id);
+
+        if (poisonWordIds.includes(selectedId)) {
+            return;
+        }
+
+        if (poisonWordIds.length < 2) {
+            poisonWordIds.push(selectedId);
+
+            // 1. Show emoji before hiding
+            item.innerHTML = `<div class="mt-1 text-neon-pink text-3xl">😈</div><div class="text-xs">POISONED</div>`;
+            item.style.backgroundColor = '#440000'; // Dark red background for hidden poison
+            item.style.borderColor = '#ef4444'; // Red border
+            
+            setTimeout(() => {
+                item.style.opacity = 0; // Hide it by setting opacity to 0
+                item.style.pointerEvents = 'none'; // Make it unclickable
+
+                let messageText = `Poison Word ${poisonWordIds.length} selected!`;
+
+                if (poisonWordIds.length === 2) {
+                    messageText = "😈 Both Poison Words are set! Time to play.";
+                    // Enable the Start Game button
+                    const startGameBtn = document.getElementById('start-game-from-setup');
+                    startGameBtn.disabled = false;
+                    startGameBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                }
+                showMessage(messageText, false);
+            }, 300); 
+            
+        } else {
+            showMessage("You have already selected two Poison Words! Please click 'START GAME' or 'CLEAR ALL POISONS'.", true);
+        }
+    }
+    
+    function clearPoisonSelection() {
+        poisonWordIds = [];
+        // Re-render the setup page to show all cards again and disable the Start Game button
+        renderSetupPage();
+        showMessage("Poison selection cleared. Choose two new words.", false);
+    }
+
+
+    // --- Page 3: Game Logic (Updated to check two poison words) ---
+
+    function initializeGame() {
+        gameBoard.innerHTML = '';
+        
+        if (masterVocab.length !== 16) {
+             showMessage("Error: Vocabulary must have 16 words. Please update the list (4) before playing.", true);
+             return;
+        }
+        if (poisonWordIds.length < 2) {
+             showMessage("Warning: Please select two Poison Words (2) before starting the game.", true);
+             return;
+        }
+        
+        const shuffledVocab = shuffle([...masterVocab]); // Shuffle a copy
+        
+        shuffledVocab.forEach(word => {
+            const card = document.createElement('div');
+            card.classList.add('card');
+            card.dataset.id = word.id;
+            card.addEventListener('click', handleCardClick);
+
+            card.innerHTML = `
+                <div class="card-inner">
+                    <div class="card-face card-back"></div> <!-- Empty content for pure color background -->
+                    <div class="card-face card-front">
+                        <span class="english-word">${word.en}</span>
+                    </div>
+                    <div class="card-face card-front-back">
+                         <span class="chinese-word">${word.zh}</span>
+                         <span class="pinyin">${word.pinyin}</span>
+                    </div>
+                </div>
+            `;
+            gameBoard.appendChild(card);
+        });
+    }
+
+    function handleCardClick() {
+        if (this.classList.contains('flipped') || this.classList.contains('poisoned')) return;
+
+        this.classList.add('flipped');
+
+        const wordId = parseInt(this.dataset.id);
+
+        // Check if the word is included in the array of poison IDs
+        if (poisonWordIds.includes(wordId)) { 
+            // POISON HIT!
+            
+            // 1. Play sound effect
+            if (!isMuted && failSound) {
+                failSound.triggerAttackRelease(0.1); 
+            }
+            
+            const word = masterVocab.find(w => w.id === wordId);
+            this.classList.add('poisoned');
+            showMessage(`☠️ POISON WORD! You said "${word.zh}"! Game Over. ☠️`, true);
+            // Disable all cards after poison hit
+            document.querySelectorAll('.card').forEach(card => card.removeEventListener('click', handleCardClick));
+        }
+    }
+
+    // --- Initialization ---
+    document.addEventListener('DOMContentLoaded', () => {
+        showPage('cover-page');
+        createAmbientMusic();
+        // Load initial vocab editor on DOM load
+        renderVocabEditor(); 
+        // Set up initial IDs for test purposes if user doesn't select
+        if (poisonWordIds.length === 0) {
+            poisonWordIds = [1, 2]; 
+        }
+    });
+</script>
